@@ -51,14 +51,15 @@ function freeSlot() {
 }
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function rbx(url, opts = {}) {
+async function rbx(url, opts = {}, retries = 4) {
   await takeSlot();
   try {
     for (let attempt = 0; ; attempt++) {
       const r = await fetch(url, { headers: { Accept: 'application/json' }, ...opts });
-      if (r.status === 429 && attempt < 2) {
+      if (r.status === 429 && attempt < retries) {
+        // wait longer each time (or as long as Roblox asks, up to 8 seconds), then try again
         const asked = Number(r.headers?.get?.('retry-after')) || 0;
-        await sleep(Math.min(3000, asked ? asked * 1000 : 800 * (attempt + 1)));
+        await sleep(asked ? Math.min(asked, 8) * 1000 : [1500, 3000, 5000, 8000][attempt] || 8000);
         continue;
       }
       if (!r.ok) {
@@ -83,7 +84,7 @@ async function thumbsFor(items) {
   if (assets.length) {
     jobs.push(
       cached('ta:' + assets.join(','), 600000, () =>
-        rbx(`https://thumbnails.roblox.com/v1/assets?assetIds=${assets.join(',')}&size=250x250&format=Png&isCircular=false`)
+        rbx(`https://thumbnails.roblox.com/v1/assets?assetIds=${assets.join(',')}&size=250x250&format=Png&isCircular=false`, {}, 1)
       ).then((j) => (j.data || []).forEach((d) => (map['Asset:' + d.targetId] = d.imageUrl)))
         .catch(() => {})
     );
@@ -91,7 +92,7 @@ async function thumbsFor(items) {
   if (bundles.length) {
     jobs.push(
       cached('tb:' + bundles.join(','), 600000, () =>
-        rbx(`https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=${bundles.join(',')}&size=150x150&format=Png&isCircular=false`)
+        rbx(`https://thumbnails.roblox.com/v1/bundles/thumbnails?bundleIds=${bundles.join(',')}&size=150x150&format=Png&isCircular=false`, {}, 1)
       ).then((j) => (j.data || []).forEach((d) => (map['Bundle:' + d.targetId] = d.imageUrl)))
         .catch(() => {})
     );
