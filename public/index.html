@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500&family=Lilita+One&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-tab="search">
 <div class="bg-glow"></div>
@@ -173,19 +173,19 @@
 </main>
 
 <footer>
-  Vodai Shop is an unofficial tool and is not affiliated with Roblox Corporation. Data comes from Roblox's public catalog. <span class="ver">v6</span>
+  Vodai Shop is an unofficial tool and is not affiliated with Roblox Corporation. Data comes from Roblox's public catalog. <span class="ver">v7</span>
 </footer>
 
 <div id="toast" class="toast"></div>
 <div id="staleBanner" class="stale hidden">Some files on this page are out of date. Press <b>Ctrl+F5</b> to refresh. If it still looks wrong, upload every file in the <b>public</b> folder to GitHub again.</div>
 
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 <script>
 window.addEventListener('load', function () {
   try {
     var css = getComputedStyle(document.documentElement).getPropertyValue('--v').trim();
-    if (window.__vodai !== '6' || css !== '6') document.getElementById('staleBanner').classList.remove('hidden');
+    if (window.__vodai !== '7' || css !== '7') document.getElementById('staleBanner').classList.remove('hidden');
   } catch (e) {}
 });
 </script>

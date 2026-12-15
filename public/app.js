@@ -1,4 +1,4 @@
-window.__vodai = '6';
+window.__vodai = '7';
 /* Vodai Shop frontend */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -74,6 +74,8 @@ function card(i, extra = '') {
 $$('.tab').forEach((b) => b.addEventListener('click', () => {
   $$('.tab').forEach((x) => x.classList.toggle('active', x === b));
   document.body.dataset.tab = b.dataset.tab;
+  window.scrollTo({ top: 0 });
+  b.scrollIntoView({ inline: 'center', block: 'nearest' });
   $$('.panel').forEach((p) => p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab));
 }));
 
@@ -81,14 +83,21 @@ $$('.tab').forEach((b) => b.addEventListener('click', () => {
 async function api(path) {
   const r = await fetch(path);
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  if (!r.ok) { const err = new Error(j.error || 'Something went wrong.'); err.status = r.status; throw err; }
   return j;
 }
 function searchUrl(q, creator, extra = {}) {
   return '/api/search?' + new URLSearchParams({ q, creator, ...extra }).toString();
 }
 async function searchBy(q, creator, limit = '10') {
-  try { return (await api(searchUrl(q, creator, { limit }))).items; } catch { return []; }
+  for (let t = 0; t < 3; t++) {
+    try { return (await api(searchUrl(q, creator, { limit }))).items; }
+    catch (e) {
+      if (e.status !== 429 || t === 2) return [];
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+  }
+  return [];
 }
 
 /* ---------- ITEM FINDER ---------- */
@@ -134,7 +143,23 @@ function clearResults() {
 }
 $('#clearResults').onclick = clearResults;
 
-async function runSearch(append = false) {
+let retryTimer = null;
+function retryLater(append, tries) {
+  clearTimeout(retryTimer);
+  let left = 8;
+  const status = $('#status');
+  status.className = 'status';
+  const tick = () => {
+    if (left <= 0) { runSearch(append, tries); return; }
+    status.textContent = `Roblox is busy right now. Trying again in ${left} second${left === 1 ? '' : 's'}...`;
+    left--;
+    retryTimer = setTimeout(tick, 1000);
+  };
+  tick();
+}
+
+async function runSearch(append = false, tries = 0) {
+  if (tries === 0) clearTimeout(retryTimer);
   if (busy) return;
   const q = $('#q').value.trim();
   const creator = $('#creator').value.trim();
@@ -160,8 +185,12 @@ async function runSearch(append = false) {
     $('#loadMore').classList.toggle('hidden', !cursor);
   } catch (e) {
     if (!append) $('#grid').innerHTML = '';
-    status.className = 'status err';
-    status.textContent = e.message;
+    if (e.status === 429 && tries < 3) {
+      retryLater(append, tries + 1);
+    } else {
+      status.className = 'status err';
+      status.textContent = e.status === 429 ? 'Roblox is still busy. Wait a little and press Search again.' : e.message;
+    }
   } finally { busy = false; }
 }
 $('#searchForm').addEventListener('submit', (e) => { e.preventDefault(); runSearch(false); });
