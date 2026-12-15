@@ -12,10 +12,15 @@ const cache = new Map();
 async function cached(key, ttlMs, fn) {
   const hit = cache.get(key);
   if (hit && hit.exp > Date.now()) return hit.val;
-  const val = await fn();
-  cache.set(key, { val, exp: Date.now() + ttlMs });
-  if (cache.size > 2000) cache.delete(cache.keys().next().value);
-  return val;
+  try {
+    const val = await fn();
+    cache.set(key, { val, exp: Date.now() + ttlMs });
+    if (cache.size > 2000) cache.delete(cache.keys().next().value);
+    return val;
+  } catch (e) {
+    if (hit) return hit.val; // Roblox failed: an older answer is better than an error
+    throw e;
+  }
 }
 
 const hits = new Map();
@@ -32,14 +37,40 @@ app.use('/api', (req, res, next) => {
 setInterval(() => { const now = Date.now(); for (const [k, v] of hits) if (now > v.reset) hits.delete(k); }, 60000).unref();
 
 /* ---------- helpers ---------- */
+// Roblox limits how many requests one internet address can make. Free hosts share addresses,
+// so we keep a few calls at a time and quietly retry when Roblox answers 429 (too many requests).
+let active = 0;
+const waiting = [];
+async function takeSlot() {
+  if (active < 4) { active++; return; }
+  await new Promise((resolve) => waiting.push(resolve));
+}
+function freeSlot() {
+  const next = waiting.shift();
+  if (next) next(); else active--;
+}
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function rbx(url, opts = {}) {
-  const r = await fetch(url, { headers: { Accept: 'application/json' }, ...opts });
-  if (!r.ok) {
-    const err = new Error(`Roblox responded ${r.status}`);
-    err.status = r.status;
-    throw err;
+  await takeSlot();
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const r = await fetch(url, { headers: { Accept: 'application/json' }, ...opts });
+      if (r.status === 429 && attempt < 2) {
+        const asked = Number(r.headers?.get?.('retry-after')) || 0;
+        await sleep(Math.min(3000, asked ? asked * 1000 : 800 * (attempt + 1)));
+        continue;
+      }
+      if (!r.ok) {
+        const err = new Error(`Roblox responded ${r.status}`);
+        err.status = r.status;
+        throw err;
+      }
+      return r.json();
+    }
+  } finally {
+    freeSlot();
   }
-  return r.json();
 }
 
 const isId = (s) => /^\d{1,14}$/.test(String(s));
@@ -88,7 +119,7 @@ app.get('/api/search', async (req, res) => {
     if (cursor) p.set('Cursor', String(cursor).slice(0, 200));
 
     const url = 'https://catalog.roblox.com/v1/search/items/details?' + p.toString();
-    const json = await cached('s:' + url, 60000, () => rbx(url));
+    const json = await cached('s:' + url, 300000, () => rbx(url));
     const data = json.data || [];
     const thumbs = await thumbsFor(data);
     res.json({
